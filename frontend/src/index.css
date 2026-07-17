@@ -1,0 +1,91 @@
+:root {
+  --bg: #0f172a;
+  --card: #1e293b;
+  --border: #334155;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+  --ok: #4ade80;
+  --ng: #f87171;
+  --hit: #16a34a;
+  --miss: #d97706;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.container {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
+}
+
+header h1 { margin: 0; }
+.subtitle { color: var(--muted); margin-top: .25rem; }
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.25rem 1.5rem;
+  margin-top: 1.5rem;
+}
+.card h2 { margin-top: 0; font-size: 1.15rem; }
+.hint { color: var(--muted); font-size: .85rem; margin-top: -.25rem; }
+
+.row { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .75rem 0; }
+
+input {
+  flex: 1;
+  min-width: 120px;
+  padding: .5rem .7rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #0b1220;
+  color: var(--text);
+}
+
+button {
+  padding: .5rem .9rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #0b1220;
+  font-weight: 600;
+  cursor: pointer;
+}
+button:disabled { opacity: .6; cursor: not-allowed; }
+button.secondary { background: var(--border); color: var(--text); }
+button.small { padding: .3rem .6rem; font-size: .8rem; }
+
+.kv { list-style: none; padding: 0; margin: .5rem 0 0; }
+.kv li { padding: .15rem 0; font-size: .9rem; }
+code { background: #0b1220; padding: .1rem .4rem; border-radius: 4px; }
+
+.ok { color: var(--ok); }
+.ng { color: var(--ng); }
+.error { color: var(--ng); }
+
+.result { margin-top: 1rem; padding: .75rem 1rem; border-radius: 8px; border: 1px solid var(--border); }
+.result.hit { border-color: var(--hit); }
+.result.miss { border-color: var(--miss); }
+.badge {
+  display: inline-block; font-size: .75rem; font-weight: 700;
+  padding: .2rem .5rem; border-radius: 6px;
+}
+.result.hit .badge { background: var(--hit); color: #fff; }
+.result.miss .badge { background: var(--miss); color: #fff; }
+
+.list { list-style: none; padding: 0; margin: .75rem 0 0; }
+.list li {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: .5rem .25rem; border-bottom: 1px solid var(--border);
+}
+.list li.empty { color: var(--muted); justify-content: flex-start; border: none; }
+small { color: var(--muted); }

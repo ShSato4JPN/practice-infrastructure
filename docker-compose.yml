@@ -1,0 +1,88 @@
+# =============================================================================
+# Docker Compose - 学習用インフラ環境
+#
+# サービス構成:
+#   frontend   : React + TypeScript (Vite dev server)      -> http://localhost:5173
+#   backend    : Express + TypeScript (API)                -> http://localhost:3000
+#   redis      : キャッシュ検証用                            -> localhost:6379
+#   localstack : AWS サービスのローカルエミュレータ           -> http://localhost:4566
+#
+# バックエンドの差し替え方法:
+#   backend サービスの `build.context` を backend/php や backend/go に変えるだけ。
+#   API 契約 (docs/API.md) を満たし、コンテナ名 `backend` / ポート 3000 を守れば
+#   フロントエンド・その他サービスは変更不要。詳細は docs/ADD_BACKEND.md 参照。
+# =============================================================================
+
+services:
+  # --- フロントエンド (React + TypeScript) -----------------------------------
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:5173"
+    environment:
+      # Vite の dev proxy が /api を転送する先。サービス名 backend を参照。
+      VITE_PROXY_TARGET: "http://backend:3000"
+    volumes:
+      # ホットリロード用にソースをマウント (node_modules はコンテナ側を優先)
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+    depends_on:
+      - backend
+
+  # --- バックエンド (Express / 差し替え可能) ----------------------------------
+  backend:
+    build:
+      # ここを ./backend/go や ./backend/php に変えると実装を差し替えられる
+      context: ./backend/express
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      REDIS_URL: "redis://redis:6379"
+      AWS_ENDPOINT: "http://localstack:4566"
+      AWS_REGION: "us-east-1"
+      AWS_ACCESS_KEY_ID: "test"
+      AWS_SECRET_ACCESS_KEY: "test"
+      S3_BUCKET: "practice-bucket"
+      DYNAMO_TABLE: "practice-items"
+    volumes:
+      - ./backend/express/src:/app/src
+    depends_on:
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+
+  # --- Redis (キャッシュ検証) -------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- LocalStack (AWS エミュレータ) ------------------------------------------
+  localstack:
+    image: localstack/localstack:3
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: "s3,dynamodb"
+      DEBUG: "0"
+      AWS_DEFAULT_REGION: "us-east-1"
+    volumes:
+      # 起動時に S3 バケット・DynamoDB テーブルを自動作成する初期化スクリプト
+      - ./localstack/init:/etc/localstack/init/ready.d
+      - localstack_data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  localstack_data:
