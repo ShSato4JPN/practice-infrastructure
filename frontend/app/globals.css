@@ -89,3 +89,37 @@ code { background: #0b1220; padding: .1rem .4rem; border-radius: 4px; }
 }
 .list li.empty { color: var(--muted); justify-content: flex-start; border: none; }
 small { color: var(--muted); }
+
+/* --- auth / user bar --- */
+.userbar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--border);
+}
+.role { font-size: .7rem; padding: .1rem .45rem; border-radius: 6px; font-weight: 700; }
+.role-admin { background: #7c3aed; color: #fff; }
+.role-user { background: var(--border); color: var(--text); }
+
+.tabs { display: flex; gap: .5rem; margin-bottom: .5rem; }
+.form { display: flex; flex-direction: column; gap: .6rem; margin: .75rem 0; }
+.form label { display: flex; flex-direction: column; gap: .25rem; font-size: .85rem; color: var(--muted); }
+
+select {
+  padding: .5rem .7rem; border-radius: 8px; border: 1px solid var(--border);
+  background: #0b1220; color: var(--text);
+}
+
+/* --- job status --- */
+.status { font-size: .72rem; padding: .1rem .5rem; border-radius: 6px; font-weight: 700; }
+.status-queued { background: #475569; color: #fff; }
+.status-processing { background: #d97706; color: #fff; }
+.status-done { background: var(--hit); color: #fff; }
+.status-failed { background: var(--ng); color: #fff; }
+
+/* --- system panel actions --- */
+.action { padding: .5rem 0; border-bottom: 1px solid var(--border); }
+.action:last-child { border-bottom: none; }
+.hint.inline { margin: 0; font-size: .78rem; }
+.json {
+  background: #0b1220; border: 1px solid var(--border); border-radius: 8px;
+  padding: .6rem .8rem; font-size: .78rem; overflow-x: auto; max-height: 240px;
+}

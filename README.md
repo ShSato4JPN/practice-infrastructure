@@ -1,108 +1,89 @@
 # practice-infrastructure
 
-Docker を使って **Redis キャッシュ** や **LocalStack (AWS: S3・DynamoDB)** の動作検証・
-インフラ学習を行うためのプロジェクトです。
+Docker + LocalStack を使って **AWS の主要サービスと認証・非同期処理**を学ぶための
+「認証付きジョブ処理システム」です。すべて LocalStack の**無料版(Community)**で動作します。
 
 - **フロントエンド**: Next.js (App Router) + React + TypeScript
-- **バックエンド**: Express + TypeScript（**将来 Go / PHP に差し替え可能**な構成）
-- **キャッシュ**: Redis + 応答時間で hit/miss を体感できるデモ
-- **AWS 学習**: LocalStack 上の S3 / DynamoDB を操作
+- **バックエンド**: Express + TypeScript(**将来 Go / PHP に差し替え可能**）
+- **ワーカー**: SQS を消費する非同期ジョブ処理プロセス
+
+## 使っている AWS サービス
+
+| サービス | 役割 |
+|---------|------|
+| **Cognito / STS / IAM** | サインアップ・ログイン・トークン検証、ロールベース認可、呼び出し元ID |
+| **SQS** | ジョブキュー(+DLQ)・通知キュー・イベントキュー |
+| **SNS** | ジョブ完了の Pub/Sub 通知 → SQS |
+| **EventBridge** | ジョブ完了イベントのルール配信 → SQS(SNS との対比学習) |
+| **Lambda + API Gateway** | サーバーレス経路のデモ |
+| **S3 / DynamoDB** | ジョブ結果・ユーザー・ジョブ状態の保存 |
+| **SSM / Secrets Manager** | アプリ設定・機密情報の取得 |
+| **CloudWatch Logs** | ワーカーのログ出力・閲覧 |
+| **Redis**(本物) | キャッシュ hit/miss の検証 |
 
 ---
 
-## アーキテクチャ
+## アーキテクチャ / ジョブ処理フロー
 
-```***
-┌───────────────────────────┐   /api    ┌──────────────┐
-│  frontend (Next.js)       │ ────────▶ │   backend    │  (Express / 差し替え可能)
-│  ブラウザ → /api           │  (proxy)  │  port 3000   │
-│  Route Handler (BFF)      │           └──────┬───────┘
-│  port 5173                │                  │
-└───────────────────────────┘        ┌─────────┼──────────┐
-                                      ▼                    ▼
-                                ┌──────────┐        ┌──────────────┐
-                                │  redis   │        │  localstack  │
-                                │  6379    │        │  4566 (S3/DDB)│
-                                └──────────┘        └──────────────┘
+```
+[ログイン(Cognito)]
+      │  Bearer token
+      ▼
+ frontend ──/api──▶ (BFF) ──▶ backend(Express) ──▶ SQS(jobs-queue) ──▶ worker
+ (Next.js)  Route Handler          │                                       │
+                                   │                          ┌────────────┼───────────────┐
+                                   │                          ▼            ▼               ▼
+                              DynamoDB(状態)             S3(結果)   CloudWatch Logs   処理完了イベント
+                                                                              ┌────────┴─────────┐
+                                                                              ▼                  ▼
+                                                                       SNS ─▶ SQS(通知)   EventBridge ─▶ SQS(イベント)
 ```
 
-ブラウザは常に同一オリジンの相対パス `/api` を叩き、Next.js の Route Handler
-（`app/api/[...path]/route.ts`）が BFF として `BACKEND_URL`（Docker では
-サービス名 `backend` の 3000 番）へ転送します。ブラウザは接続先を知らず CORS も不要で、
-バックエンドの実装言語を差し替えてもフロントは無変更で動きます
-（→ [docs/ADD_BACKEND.md](./docs/ADD_BACKEND.md)）。
-
----
-
-## 必要なもの
-
-- Docker / Docker Compose (v2)
-
-（ローカル単体で動かす場合のみ Node.js 20+）
+- ブラウザは同一オリジンの `/api` を叩き、Next.js の Route Handler（`app/api/[...path]/route.ts`）が
+  BFF として `BACKEND_URL`（Docker ではサービス名 `backend` の 3000 番）へ転送します
+  （Authorization ヘッダも中継）。実装言語を差し替えてもフロントは無変更。
+- 同じ「ジョブ完了」を **SNS(Pub/Sub)** と **EventBridge(ルール)** の2経路で受け取れるので、
+  両者の違いを対比しながら学べます。
 
 ---
 
 ## 起動
 
 ```bash
-# 全サービスをビルドして起動
-docker compose up --build
-# または
-make up
+docker compose up --build     # または make up
 ```
-
-起動後にアクセス:
 
 | URL | 内容 |
 |-----|------|
-| <http://localhost:5173> | フロントエンド（検証ダッシュボード） |
+| <http://localhost:5173> | フロントエンド(ダッシュボード) |
 | <http://localhost:3000/api/health> | バックエンド ヘルスチェック |
 | <http://localhost:4566/_localstack/health> | LocalStack ヘルス |
 
-停止:
-
-```bash
-docker compose down       # make down
-docker compose down -v    # ボリューム含め削除 (make clean)
-```
+初回は LocalStack の初期化(`localstack/init/`)でリソース作成が走ります。
+ログに `[init] DONE` が出れば準備完了です。
 
 ---
 
-## 学べること / 触りどころ
+## 使い方(学習の流れ)
 
-### 1. Redis キャッシュ
+1. **サインアップ**: ダッシュボードで `admin` / `Password123`(8文字以上)でサインアップ。
+   → `admin` は管理者ロール、それ以外は一般ユーザーになります。
+2. **ジョブ投入**: 「ジョブ処理」で payload を入れて投入。
+   一覧が `待機中 → 処理中 → 完了` と自動更新され、結果が表示されます。
+3. **AWS サービス確認**: 各ボタンで SSM / Secrets / STS / 通知(SNS) / イベント(EventBridge) /
+   CloudWatch / Lambda の結果を確認。
+   - 「機密取得」「ログ取得」は **admin 専用**(一般ユーザーだと 403 = 認可のデモ)。
+4. **キャッシュ / S3**: Redis の hit/miss、S3 オブジェクト操作を試す。
 
-ダッシュボードの「Redis キャッシュ検証」で同じキーを 2 回取得:
-1回目は約 1.5 秒（MISS＝重い処理を実行）、2回目は数ミリ秒（HIT＝Redis から返却）。
-TTL は 30 秒。「キャッシュ削除」で MISS を再現できます。
-
-```bash
-# CLI から中身を確認
-make redis-cli
-> KEYS cache:*
-> TTL cache:sample
-```
-
-### 2. LocalStack S3
-
-ダッシュボードからテキストをアップロード / 一覧 / 削除。
+### CLI で中身を確認
 
 ```bash
-make aws-s3          # バケット一覧
-docker compose exec localstack awslocal s3 ls s3://practice-bucket
+make aws-s3                                          # S3 バケット一覧
+docker compose exec localstack awslocal s3 ls s3://practice-bucket/jobs/
+make aws-sqs                                         # SQS キュー一覧
+make aws-logs                                        # CloudWatch Logs を追跡
+make redis-cli                                       # Redis CLI
 ```
-
-### 3. LocalStack DynamoDB
-
-ダッシュボードからアイテムを追加 / 一覧 / 削除。
-
-```bash
-make aws-dynamo      # テーブル一覧
-docker compose exec localstack awslocal dynamodb scan --table-name practice-items
-```
-
-初期リソース（S3 バケット・DynamoDB テーブル）は
-`localstack/init/10-init-resources.sh` が起動時に自動作成します。
 
 ---
 
@@ -110,22 +91,23 @@ docker compose exec localstack awslocal dynamodb scan --table-name practice-item
 
 ```
 .
-├── docker-compose.yml       # 全サービス定義
-├── Makefile                 # 便利コマンド
+├── docker-compose.yml       # 全サービス定義 (frontend/backend/worker/redis/localstack)
 ├── frontend/                # Next.js (App Router) + TypeScript
 │   └── app/
-│       ├── page.tsx                 # 検証ダッシュボード
-│       ├── layout.tsx               # ルートレイアウト
-│       ├── globals.css              # スタイル
-│       ├── lib/client.ts            # /api を叩く薄いラッパー
+│       ├── page.tsx                 # 認証ゲート + レイアウト
+│       ├── layout.tsx / globals.css
+│       ├── lib/client.ts            # /api ラッパー (トークン付与)
+│       ├── components/              # AuthPanel / JobsPanel / SystemPanel / DemoPanel
 │       └── api/[...path]/route.ts   # backend へ転送する BFF (Route Handler)
-├── backend/
-│   └── express/             # Express 実装 (差し替え対象)
-│       └── src/
-│           ├── index.ts
-│           ├── routes/      # health / cache / s3 / dynamo
-│           └── services/    # redis / aws クライアント
-├── localstack/init/         # 起動時の AWS リソース作成スクリプト
+├── backend/express/         # Express 実装 (差し替え対象)
+│   └── src/
+│       ├── index.ts         # API サーバ
+│       ├── worker.ts        # SQS ワーカー (別プロセス)
+│       ├── middleware/auth.ts
+│       ├── routes/          # auth / jobs / config / ops / serverless / cache / s3 / dynamo
+│       └── services/        # aws / cognito / users / jobs / logger / resources / redis
+├── lambda/hello/            # Lambda 関数コード (hot-reload)
+├── localstack/init/         # 起動時に全 AWS リソースを作成
 └── docs/
     ├── API.md               # バックエンド API 契約
     └── ADD_BACKEND.md       # Go / PHP への差し替え手順
@@ -133,8 +115,16 @@ docker compose exec localstack awslocal dynamodb scan --table-name practice-item
 
 ---
 
+## 補足・既知の注意点
+
+- **Lambda / API Gateway / EventBridge** は LocalStack でも構成が重く、環境により不安定になりがちです。
+  そのためコア機能(認証・ジョブ処理)から分離し、**これらが失敗してもシステム全体は動く**設計です。
+  - Lambda 実行には localstack への docker socket マウントが必要(compose 設定済み)。
+- 対応サービス・API の最新状況は
+  [LocalStack Feature Coverage](https://docs.localstack.cloud/references/coverage/) を参照。
+
 ## バックエンドを Go / PHP に差し替える
 
-[docs/ADD_BACKEND.md](./docs/ADD_BACKEND.md) を参照。
-要点は「[docs/API.md](./docs/API.md) の契約を満たす・ポート 3000・サービス名 backend」の 3 つだけ。
-`docker-compose.yml` の `backend.build.context` を差し替えれば完了します。
+[docs/ADD_BACKEND.md](./docs/ADD_BACKEND.md) 参照。
+[docs/API.md](./docs/API.md) の契約を満たし、ポート 3000・サービス名 backend を守れば、
+`docker-compose.yml` の `build.context` を変えるだけで差し替えられます(ワーカーも同様)。

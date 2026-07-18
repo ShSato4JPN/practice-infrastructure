@@ -1,17 +1,43 @@
 # =============================================================================
-# Docker Compose - 学習用インフラ環境
+# Docker Compose - 学習用インフラ環境 (認証付きジョブ処理システム)
 #
 # サービス構成:
-#   frontend   : React + TypeScript (Vite dev server)      -> http://localhost:5173
-#   backend    : Express + TypeScript (API)                -> http://localhost:3000
-#   redis      : キャッシュ検証用                            -> localhost:6379
-#   localstack : AWS サービスのローカルエミュレータ           -> http://localhost:4566
+#   frontend   : Next.js (App Router) - ブラウザは /api を叩き BFF が転送 -> :5173
+#   backend    : Express API (差し替え可能)                              -> :3000
+#   worker     : SQS ジョブ消費ワーカー (backend と同じイメージ / 別コマンド)
+#   redis      : キャッシュ検証用                                         -> :6379
+#   localstack : AWS サービスのローカルエミュレータ                        -> :4566
 #
 # バックエンドの差し替え方法:
-#   backend サービスの `build.context` を backend/php や backend/go に変えるだけ。
-#   API 契約 (docs/API.md) を満たし、コンテナ名 `backend` / ポート 3000 を守れば
-#   フロントエンド・その他サービスは変更不要。詳細は docs/ADD_BACKEND.md 参照。
+#   backend / worker の `build.context` を差し替えるだけ。
+#   API 契約 (docs/API.md) を満たせばフロント等は変更不要。docs/ADD_BACKEND.md 参照。
 # =============================================================================
+
+# 全アプリコンテナで共有する AWS/接続系の環境変数
+x-app-env: &app-env
+  PORT: "3000"
+  REDIS_URL: "redis://redis:6379"
+  AWS_ENDPOINT: "http://localstack:4566"
+  AWS_REGION: "us-east-1"
+  AWS_ACCESS_KEY_ID: "test"
+  AWS_SECRET_ACCESS_KEY: "test"
+  S3_BUCKET: "practice-bucket"
+  DYNAMO_TABLE: "practice-items"
+  USERS_TABLE: "practice-users"
+  JOBS_TABLE: "practice-jobs"
+  SQS_JOBS_QUEUE: "practice-jobs-queue"
+  SQS_NOTIFICATIONS_QUEUE: "practice-notifications-queue"
+  SQS_EVENTS_QUEUE: "practice-events-queue"
+  SNS_TOPIC: "practice-job-events"
+  EVENT_BUS: "practice-bus"
+  SSM_PREFIX: "/practice/app"
+  SECRET_NAME: "practice/app/api-key"
+  LOG_GROUP: "/practice/app"
+  COGNITO_POOL_NAME: "practice-pool"
+  COGNITO_CLIENT_NAME: "practice-client"
+  LAMBDA_NAME: "practice-hello"
+  APIGW_NAME: "practice-api"
+  ADMIN_USERNAME: "admin"
 
 services:
   # --- フロントエンド (Next.js / App Router) ----------------------------------
@@ -34,22 +60,29 @@ services:
     depends_on:
       - backend
 
-  # --- バックエンド (Express / 差し替え可能) ----------------------------------
+  # --- バックエンド API (Express / 差し替え可能) ------------------------------
   backend:
     build:
       # ここを ./backend/go や ./backend/php に変えると実装を差し替えられる
       context: ./backend/express
+    command: ["npm", "run", "dev"]
     ports:
       - "3000:3000"
-    environment:
-      PORT: "3000"
-      REDIS_URL: "redis://redis:6379"
-      AWS_ENDPOINT: "http://localstack:4566"
-      AWS_REGION: "us-east-1"
-      AWS_ACCESS_KEY_ID: "test"
-      AWS_SECRET_ACCESS_KEY: "test"
-      S3_BUCKET: "practice-bucket"
-      DYNAMO_TABLE: "practice-items"
+    environment: *app-env
+    volumes:
+      - ./backend/express/src:/app/src
+    depends_on:
+      redis:
+        condition: service_healthy
+      localstack:
+        condition: service_healthy
+
+  # --- ワーカー (SQS ジョブ消費) ---------------------------------------------
+  worker:
+    build:
+      context: ./backend/express
+    command: ["npm", "run", "worker"]
+    environment: *app-env
     volumes:
       - ./backend/express/src:/app/src
     depends_on:
@@ -75,12 +108,18 @@ services:
     ports:
       - "4566:4566"
     environment:
-      SERVICES: "s3,dynamodb"
+      # 学習で使うサービス群 (すべて無料の Community 版で動作)
+      SERVICES: "s3,dynamodb,sqs,sns,lambda,apigateway,iam,sts,cognito-idp,ssm,secretsmanager,logs,events,cloudwatch"
       DEBUG: "0"
       AWS_DEFAULT_REGION: "us-east-1"
+      # Lambda を docker executor で動かすための設定
+      LAMBDA_DOCKER_NETWORK: "practice-infrastructure_default"
     volumes:
-      # 起動時に S3 バケット・DynamoDB テーブルを自動作成する初期化スクリプト
       - ./localstack/init:/etc/localstack/init/ready.d
+      # Lambda コードを hot-reload で読み込むためのマウント
+      - ./lambda:/opt/code/lambda
+      # Lambda 実行 (docker executor) のために docker socket を共有
+      - /var/run/docker.sock:/var/run/docker.sock
       - localstack_data:/var/lib/localstack
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]

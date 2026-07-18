@@ -23,6 +23,11 @@ backend/
 ```
 それぞれに `Dockerfile` を置き、`3000` 番で HTTP サーバを起動する。
 
+> 補足: このプロジェクトは API サーバ (`backend`) と SQS ワーカー (`worker`) の
+> 2プロセス構成です。別言語へ移す場合は両方を実装します
+> (同じイメージで起動コマンドを分けても、別ディレクトリに分けても構いません)。
+> ワーカーは jobs-queue を受信し、DynamoDB 更新・S3 保存・SNS/EventBridge 発行を行います。
+
 ### 2. docker-compose.yml の build context を切り替え
 ```yaml
   backend:

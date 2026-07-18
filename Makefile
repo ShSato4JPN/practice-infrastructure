@@ -47,6 +47,18 @@ aws-s3:
 aws-dynamo:
 	docker compose exec localstack awslocal dynamodb list-tables
 
+## SQS キュー一覧
+aws-sqs:
+	docker compose exec localstack awslocal sqs list-queues
+
+## CloudWatch Logs を追跡
+aws-logs:
+	docker compose exec localstack awslocal logs tail /practice/app --follow
+
 ## Redis CLI に接続
 redis-cli:
 	docker compose exec redis redis-cli
+
+## ワーカーのログのみ
+worker-logs:
+	docker compose logs -f worker

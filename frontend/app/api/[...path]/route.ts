@@ -19,9 +19,16 @@ async function proxy(req: Request, path: string[]): Promise<Response> {
   // GET/HEAD 以外はボディを転送する。
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
 
+  // 認証トークン (Authorization) も転送する。
+  const headers: Record<string, string> = {
+    "Content-Type": req.headers.get("content-type") ?? "application/json",
+  };
+  const authz = req.headers.get("authorization");
+  if (authz) headers["Authorization"] = authz;
+
   const init: RequestInit = {
     method: req.method,
-    headers: { "Content-Type": req.headers.get("content-type") ?? "application/json" },
+    headers,
     body: hasBody ? await req.text() : undefined,
   };
 

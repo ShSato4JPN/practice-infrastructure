@@ -2,83 +2,112 @@
 
 バックエンド実装 (Express / Go / PHP …) は **すべてこの契約を満たす**こと。
 フロントエンドは相対パス `/api` を叩き、Vite proxy 経由でバックエンドに転送される。
-この契約さえ守れば、実装言語を差し替えてもフロントエンドは無変更で動く。
 
-- ベースパス: `/api`
-- リクエスト/レスポンス: JSON (`Content-Type: application/json`)
-- ポート: `3000`（コンテナ名 `backend`）
+- ベースパス: `/api` / JSON / ポート `3000`(サービス名 `backend`)
+- 認証: `Authorization: Bearer <accessToken>`(Cognito のアクセストークン)
+
+凡例: 🔓 認証不要 / 🔒 要認証 / 👑 admin のみ
 
 ---
 
 ## ヘルスチェック
 
-### `GET /api/health`
+### 🔓 `GET /api/health`
 ```json
 { "status": "ok", "backend": "express", "redis": "connected", "timestamp": "..." }
 ```
 
 ---
 
-## キャッシュ (Redis)
+## 認証 (Cognito)
 
-### `GET /api/cache/:key`
-初回は重い処理を実行して結果を Redis に保存 (MISS)、TTL 内の再取得は Redis から返す (HIT)。
+### 🔓 `POST /api/auth/signup`  `{ username, password, email }`
+`username === admin` のユーザーだけ role=admin。パスワードは8文字以上。
 ```json
-{ "source": "cache|origin", "hit": true, "key": "sample",
-  "value": "...", "elapsedMs": 3, "ttlSeconds": 28 }
+{ "username": "admin", "role": "admin", "email": "admin@example.com" }
 ```
 
-### `DELETE /api/cache/:key`
+### 🔓 `POST /api/auth/login`  `{ username, password }`
 ```json
-{ "key": "sample", "removed": true }
+{ "accessToken": "...", "idToken": "...", "expiresIn": 3600, "tokenType": "Bearer" }
 ```
 
----
-
-## S3 (LocalStack)
-
-### `GET /api/s3/objects`
+### 🔒 `GET /api/auth/me`
 ```json
-{ "bucket": "practice-bucket", "count": 1,
-  "objects": [{ "key": "hello.txt", "size": 12, "lastModified": "..." }] }
-```
-
-### `POST /api/s3/objects`  body: `{ "key": string, "content": string }`
-```json
-{ "bucket": "practice-bucket", "key": "hello.txt", "saved": true }
-```
-
-### `GET /api/s3/objects/:key`
-```json
-{ "bucket": "practice-bucket", "key": "hello.txt", "content": "..." }
-```
-
-### `DELETE /api/s3/objects/:key`
-```json
-{ "bucket": "practice-bucket", "key": "hello.txt", "deleted": true }
+{ "username": "admin", "email": "admin@example.com", "role": "admin" }
 ```
 
 ---
 
-## DynamoDB (LocalStack)
+## ジョブ (SQS ワーカー)
 
-### `GET /api/dynamo/items`
+### 🔒 `POST /api/jobs`  `{ type, payload }`
+`type`: `uppercase` | `reverse` | `wordcount`。受理は 202、処理は非同期。
 ```json
-{ "table": "practice-items", "count": 1,
-  "items": [{ "id": "uuid", "name": "item-1", "createdAt": "..." }] }
+{ "id": "uuid", "owner": "admin", "type": "uppercase",
+  "payload": "hello", "status": "queued", "createdAt": "...", "updatedAt": "..." }
 ```
 
-### `POST /api/dynamo/items`  body: `{ "name": string }`
+### 🔒 `GET /api/jobs`  (admin は全件、一般は自分のみ)
 ```json
-{ "table": "practice-items", "item": { "id": "uuid", "name": "item-1", "createdAt": "..." } }
+{ "count": 1, "jobs": [ { "id": "...", "status": "done", "result": "HELLO", "resultS3Key": "jobs/uuid.json" } ] }
 ```
 
-### `GET /api/dynamo/items/:id`
+### 🔒 `GET /api/jobs/:id`
+所有者または admin のみ。ジョブ1件を返す。
+
+---
+
+## 設定 / 機密
+
+### 🔒 `GET /api/config`  (SSM Parameter Store)
 ```json
-{ "table": "practice-items", "item": { "id": "uuid", "name": "item-1" } }
+{ "prefix": "/practice/app",
+  "parameters": { "/practice/app/greeting": "...", "/practice/app/feature-flags": "{...}" } }
 ```
 
-### `DELETE /api/dynamo/items/:id`
+### 👑 `GET /api/secret`  (Secrets Manager)
 ```json
-{ "table": "practice-items", "id": "uuid", "deleted": true }
+{ "name": "practice/app/api-key", "value": "super-secret-api-key-ABC123" }
 ```
+
+---
+
+## 監視 / 通知
+
+### 🔒 `GET /api/aws/identity`  (STS)
+```json
+{ "account": "000000000000", "arn": "...", "userId": "..." }
+```
+
+### 🔒 `GET /api/notifications`  (SNS → SQS を drain)
+```json
+{ "source": "sns->sqs", "count": 1, "items": [ { "jobId": "...", "status": "done", "result": "HELLO" } ] }
+```
+
+### 🔒 `GET /api/events`  (EventBridge → SQS を drain)
+```json
+{ "source": "eventbridge->sqs", "count": 1, "items": [ { "detail-type": "JobCompleted", "detail": {...} } ] }
+```
+
+### 👑 `GET /api/logs`  (CloudWatch Logs)
+```json
+{ "logGroup": "/practice/app", "count": 3, "events": [ { "timestamp": "...", "message": "job done ..." } ] }
+```
+
+---
+
+## サーバーレス (Lambda / API Gateway)
+
+### 🔒 `POST /api/lambda/echo`  `{ message }`  — Lambda を直接 Invoke
+### 🔒 `GET /api/lambda/apigw`  — API Gateway 経由で Lambda を呼ぶ
+
+どちらも `{ response | body, ... }` を返す。失敗時は 502 + hint(コア機能には影響しない)。
+
+---
+
+## 基本デモ (認証不要)
+
+- `GET /api/cache/:key` / `DELETE /api/cache/:key`  … Redis キャッシュ
+- `GET /api/s3/objects` / `POST /api/s3/objects` / `GET|DELETE /api/s3/objects/:key`  … S3
+- `GET /api/dynamo/items` ほか  … DynamoDB CRUD
