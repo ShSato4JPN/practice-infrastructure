@@ -5,6 +5,7 @@ export const config = {
   port: Number(process.env.PORT ?? 3000),
 
   redisUrl: env("REDIS_URL", "redis://localhost:6379"),
+  memcachedServers: env("MEMCACHED_SERVERS", "localhost:11211"),
 
   // 管理者ロールを割り当てるユーザー名 (このユーザーだけ role=admin になる)
   adminUsername: env("ADMIN_USERNAME", "admin"),

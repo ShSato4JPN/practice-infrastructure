@@ -6,6 +6,7 @@ Docker + LocalStack を使って **AWS の主要サービスと認証・非同�
 - **フロントエンド**: Next.js (App Router) + React + TypeScript
 - **バックエンド**: Express + TypeScript(**将来 Go / PHP に差し替え可能**）
 - **ワーカー**: SQS を消費する非同期ジョブ処理プロセス
+- **キャッシュ**: Redis と Memcached を同じ実装で切り替え比較
 
 ## 使っている AWS サービス
 
@@ -19,7 +20,7 @@ Docker + LocalStack を使って **AWS の主要サービスと認証・非同�
 | **S3 / DynamoDB** | ジョブ結果・ユーザー・ジョブ状態の保存 |
 | **SSM / Secrets Manager** | アプリ設定・機密情報の取得 |
 | **CloudWatch Logs** | ワーカーのログ出力・閲覧 |
-| **Redis**(本物) | キャッシュ hit/miss の検証 |
+| **Redis / Memcached**(本物) | キャッシュ hit/miss の検証(同じ実装でストアを切り替え比較) |
 
 ---
 
@@ -73,7 +74,11 @@ docker compose up --build     # または make up
 3. **AWS サービス確認**: 各ボタンで SSM / Secrets / STS / 通知(SNS) / イベント(EventBridge) /
    CloudWatch / Lambda の結果を確認。
    - 「機密取得」「ログ取得」は **admin 専用**(一般ユーザーだと 403 = 認可のデモ)。
-4. **キャッシュ / S3**: Redis の hit/miss、S3 オブジェクト操作を試す。
+4. **キャッシュ / S3**: キャッシュストア(Redis / Memcached)を切り替えて hit/miss と応答時間を比較。
+   S3 オブジェクト操作も試せます。
+   - 同じ Cache-Aside 実装のまま裏側のストアだけ差し替わるので、「アプリコードは同じで
+     キャッシュ基盤を交換できる」感覚が掴めます(ElastiCache は Redis/Memcached の
+     マネージド版なので、本番移行も接続先を変えるだけ)。
 
 ### CLI で中身を確認
 
@@ -83,6 +88,7 @@ docker compose exec localstack awslocal s3 ls s3://practice-bucket/jobs/
 make aws-sqs                                         # SQS キュー一覧
 make aws-logs                                        # CloudWatch Logs を追跡
 make redis-cli                                       # Redis CLI
+make memcached-stats                                 # Memcached 統計 (get_hits/get_misses)
 ```
 
 ---
@@ -105,7 +111,8 @@ make redis-cli                                       # Redis CLI
 │       ├── worker.ts        # SQS ワーカー (別プロセス)
 │       ├── middleware/auth.ts
 │       ├── routes/          # auth / jobs / config / ops / serverless / cache / s3 / dynamo
-│       └── services/        # aws / cognito / users / jobs / logger / resources / redis
+│       └── services/        # aws / cognito / users / jobs / logger / resources
+│                            #   cache(抽象) / redis / memcached
 ├── lambda/hello/            # Lambda 関数コード (hot-reload)
 ├── localstack/init/         # 起動時に全 AWS リソースを作成
 └── docs/

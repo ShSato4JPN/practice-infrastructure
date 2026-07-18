@@ -1,8 +1,9 @@
 // キャッシュ検証用エンドポイント。
-//   - Redis を使ったキャッシュ hit/miss の挙動を体験する
+//   - Redis / Memcached を切り替えて Cache-Aside の hit/miss を体験する
 //   - あえて "重い処理" (sleep) を挟み、キャッシュの効果を応答時間で実感できる
+//   - ?store=redis|memcached でキャッシュストアを切り替え (実装は共通)
 import { Router } from "express";
-import { redis } from "../services/redis.js";
+import { getStore } from "../services/cache.js";
 
 export const cacheRouter = Router();
 
@@ -14,31 +15,35 @@ async function expensiveComputation(key: string): Promise<string> {
   return `computed-value-for(${key})@${new Date().toISOString()}`;
 }
 
-// GET /api/cache/:key
-//   1回目 -> MISS (重い処理を実行して結果を Redis に TTL付きで保存)
-//   2回目以降 (TTL内) -> HIT (Redis から即座に返す)
+// GET /api/cache/:key?store=redis|memcached
+//   1回目 -> MISS (重い処理を実行して結果をキャッシュに TTL付きで保存)
+//   2回目以降 (TTL内) -> HIT (キャッシュから即座に返す)
 cacheRouter.get("/:key", async (req, res) => {
+  const store = getStore(req.query.store as string | undefined);
   const key = req.params.key;
-  const redisKey = `cache:${key}`;
+  // ストアごとに名前空間を分け、Redis と Memcached を独立して比較できるようにする
+  const cacheKey = `cache:${store.name}:${key}`;
   const start = Date.now();
 
   try {
-    const cached = await redis.get(redisKey);
+    const cached = await store.get(cacheKey);
     if (cached !== null) {
       return res.json({
+        store: store.name,
         source: "cache",
         hit: true,
         key,
         value: cached,
         elapsedMs: Date.now() - start,
-        ttlSeconds: await redis.ttl(redisKey),
+        ttlSeconds: TTL_SECONDS,
       });
     }
 
     const value = await expensiveComputation(key);
-    await redis.set(redisKey, value, { EX: TTL_SECONDS });
+    await store.set(cacheKey, value, TTL_SECONDS);
 
     return res.json({
+      store: store.name,
       source: "origin",
       hit: false,
       key,
@@ -47,13 +52,14 @@ cacheRouter.get("/:key", async (req, res) => {
       ttlSeconds: TTL_SECONDS,
     });
   } catch (err) {
-    console.error("[cache] error:", err);
-    return res.status(500).json({ error: "cache operation failed" });
+    console.error(`[cache:${store.name}] error:`, err);
+    return res.status(500).json({ error: `cache operation failed (${store.name})` });
   }
 });
 
-// DELETE /api/cache/:key -> キャッシュを手動で無効化して MISS を再現できる
+// DELETE /api/cache/:key?store=redis|memcached -> キャッシュを手動で無効化
 cacheRouter.delete("/:key", async (req, res) => {
-  const removed = await redis.del(`cache:${req.params.key}`);
-  res.json({ key: req.params.key, removed: removed > 0 });
+  const store = getStore(req.query.store as string | undefined);
+  const removed = await store.del(`cache:${store.name}:${req.params.key}`);
+  res.json({ store: store.name, key: req.params.key, removed });
 });

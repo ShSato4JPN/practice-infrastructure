@@ -59,6 +59,10 @@ aws-logs:
 redis-cli:
 	docker compose exec redis redis-cli
 
+## Memcached の統計情報を表示 (ヒット/ミス数 get_hits, get_misses など)
+memcached-stats:
+	docker compose exec memcached sh -c 'printf "stats\r\nquit\r\n" | nc -w1 localhost 11211'
+
 ## ワーカーのログのみ
 worker-logs:
 	docker compose logs -f worker

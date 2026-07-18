@@ -17,6 +17,7 @@
 x-app-env: &app-env
   PORT: "3000"
   REDIS_URL: "redis://redis:6379"
+  MEMCACHED_SERVERS: "memcached:11211"
   AWS_ENDPOINT: "http://localstack:4566"
   AWS_REGION: "us-east-1"
   AWS_ACCESS_KEY_ID: "test"
@@ -74,6 +75,8 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      memcached:
+        condition: service_started
       localstack:
         condition: service_healthy
 
@@ -101,6 +104,12 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+
+  # --- Memcached (キャッシュ検証 / Redis との比較用) --------------------------
+  memcached:
+    image: memcached:1.6-alpine
+    ports:
+      - "11211:11211"
 
   # --- LocalStack (AWS エミュレータ) ------------------------------------------
   localstack:

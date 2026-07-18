@@ -81,6 +81,10 @@ code { background: #0b1220; padding: .1rem .4rem; border-radius: 4px; }
 }
 .result.hit .badge { background: var(--hit); color: #fff; }
 .result.miss .badge { background: var(--miss); color: #fff; }
+.store-tag {
+  display: inline-block; margin-left: .5rem; font-size: .72rem; font-weight: 700;
+  padding: .15rem .5rem; border-radius: 6px; background: var(--border); color: var(--text);
+}
 
 .list { list-style: none; padding: 0; margin: .75rem 0 0; }
 .list li {

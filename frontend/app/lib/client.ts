@@ -30,9 +30,12 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   // --- 基本デモ ---
   health: () => request<HealthResponse>("/health"),
-  getCache: (key: string) => request<CacheResponse>(`/cache/${key}`),
-  clearCache: (key: string) =>
-    request<{ key: string; removed: boolean }>(`/cache/${key}`, { method: "DELETE" }),
+  getCache: (key: string, store: StoreName = "redis") =>
+    request<CacheResponse>(`/cache/${key}?store=${store}`),
+  clearCache: (key: string, store: StoreName = "redis") =>
+    request<{ store: string; key: string; removed: boolean }>(`/cache/${key}?store=${store}`, {
+      method: "DELETE",
+    }),
   listObjects: () => request<S3ListResponse>("/s3/objects"),
   putObject: (key: string, content: string) =>
     request("/s3/objects", { method: "POST", body: JSON.stringify({ key, content }) }),
@@ -67,8 +70,9 @@ export const api = {
 };
 
 // --- 型 ---
-export interface HealthResponse { status: string; backend: string; redis: string; timestamp: string; }
-export interface CacheResponse { source: string; hit: boolean; key: string; value: string; elapsedMs: number; ttlSeconds: number; }
+export type StoreName = "redis" | "memcached";
+export interface HealthResponse { status: string; backend: string; redis: string; memcached: string; timestamp: string; }
+export interface CacheResponse { store: StoreName; source: string; hit: boolean; key: string; value: string; elapsedMs: number; ttlSeconds: number; }
 export interface S3Object { key: string; size: number; lastModified: string; }
 export interface S3ListResponse { bucket: string; count: number; objects: S3Object[]; }
 export interface Me { username: string; email?: string; role: "admin" | "user"; }

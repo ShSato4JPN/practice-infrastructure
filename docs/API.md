@@ -108,6 +108,8 @@
 
 ## 基本デモ (認証不要)
 
-- `GET /api/cache/:key` / `DELETE /api/cache/:key`  … Redis キャッシュ
+- `GET /api/cache/:key?store=redis|memcached` / `DELETE /api/cache/:key?store=redis|memcached`
+  … Redis / Memcached を切り替えてキャッシュ検証 (実装は共通)。
+  レスポンス例: `{ "store": "redis", "source": "cache", "hit": true, "value": "...", "elapsedMs": 2, "ttlSeconds": 30 }`
 - `GET /api/s3/objects` / `POST /api/s3/objects` / `GET|DELETE /api/s3/objects/:key`  … S3
 - `GET /api/dynamo/items` ほか  … DynamoDB CRUD
