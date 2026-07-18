@@ -1,3 +1,5 @@
+"use client";
+
 import { useEffect, useState } from "react";
 import {
   api,
@@ -5,9 +7,9 @@ import {
   type HealthResponse,
   type S3Object,
   type DynamoItem,
-} from "./api/client";
+} from "./lib/client";
 
-export function App() {
+export default function Page() {
   return (
     <div className="container">
       <header>

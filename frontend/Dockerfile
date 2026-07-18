@@ -1,4 +1,4 @@
-# 学習用のため Vite dev server をそのまま動かす構成。
+# 学習用のため Next.js dev server をそのまま動かす構成。
 FROM node:20-alpine
 
 WORKDIR /app

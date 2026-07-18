@@ -14,19 +14,23 @@
 # =============================================================================
 
 services:
-  # --- フロントエンド (React + TypeScript) -----------------------------------
+  # --- フロントエンド (Next.js / App Router) ----------------------------------
   frontend:
     build:
       context: ./frontend
     ports:
       - "5173:5173"
     environment:
-      # Vite の dev proxy が /api を転送する先。サービス名 backend を参照。
-      VITE_PROXY_TARGET: "http://backend:3000"
+      # Next.js の Route Handler (/api/*) が転送する先。サービス名 backend を参照。
+      BACKEND_URL: "http://backend:3000"
+      # Docker ボリューム上のファイル変更をポーリングで検知 (ホットリロード用)
+      WATCHPACK_POLLING: "true"
     volumes:
-      # ホットリロード用にソースをマウント (node_modules はコンテナ側を優先)
-      - ./frontend/src:/app/src
-      - ./frontend/index.html:/app/index.html
+      # ホットリロード用にソースをマウント (node_modules / .next はコンテナ側を優先)
+      - ./frontend/app:/app/app
+      - ./frontend/next.config.ts:/app/next.config.ts
+      - /app/node_modules
+      - /app/.next
     depends_on:
       - backend
 
