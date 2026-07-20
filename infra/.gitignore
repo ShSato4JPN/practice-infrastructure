@@ -1,0 +1,9 @@
+node_modules
+cdk.out
+*.d.ts
+*.js
+!jest.config.js
+.cdk.staging
+
+# アカウントIDやAMI等のアカウント固有情報が入るため、公開リポジトリでは除外
+cdk.context.json
