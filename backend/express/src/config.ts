@@ -10,6 +10,9 @@ export const config = {
   // 管理者ロールを割り当てるユーザー名 (このユーザーだけ role=admin になる)
   adminUsername: env("ADMIN_USERNAME", "admin"),
 
+  // トークン署名用シークレット (本番では必ず環境変数で上書きすること)
+  authSecret: env("AUTH_SECRET", "dev-secret-change-me"),
+
   aws: {
     // LocalStack のエンドポイント。本物の AWS を使う場合は undefined にする。
     endpoint: env("AWS_ENDPOINT", "http://localhost:4566"),
@@ -38,10 +41,6 @@ export const config = {
 
     // 監視
     logGroup: env("LOG_GROUP", "/practice/app"),
-
-    // 認証 (Cognito) - 名前で pool/client を解決する
-    cognitoPoolName: env("COGNITO_POOL_NAME", "practice-pool"),
-    cognitoClientName: env("COGNITO_CLIENT_NAME", "practice-client"),
 
     // サーバーレス
     lambdaName: env("LAMBDA_NAME", "practice-hello"),

@@ -2,7 +2,7 @@
 //   requireAuth  : Authorization: Bearer <accessToken> を検証し req.user を設定
 //   requireAdmin : requireAuth に加えて role=admin を要求
 import type { Request, Response, NextFunction } from "express";
-import { verifyToken } from "../services/cognito.js";
+import { verifyToken } from "../services/auth.js";
 import { getRole, type Role } from "../services/users.js";
 
 export interface AuthUser {

@@ -53,7 +53,9 @@ cacheRouter.get("/:key", async (req, res) => {
     });
   } catch (err) {
     console.error(`[cache:${store.name}] error:`, err);
-    return res.status(500).json({ error: `cache operation failed (${store.name})` });
+    return res
+      .status(500)
+      .json({ error: `cache operation failed (${store.name})` });
   }
 });
 

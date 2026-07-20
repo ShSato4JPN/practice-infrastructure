@@ -25,7 +25,7 @@ app.use("/api/s3", s3Router);
 app.use("/api/dynamo", dynamoRouter);
 
 // --- 認証付きシステム ---
-app.use("/api/auth", authRouter); // Cognito: signup / login / me
+app.use("/api/auth", authRouter); // ローカル認証: signup / login / me
 app.use("/api/jobs", jobsRouter); // SQS ジョブ投入・参照
 app.use("/api", configRouter); //     SSM / Secrets Manager
 app.use("/api", opsRouter); //        STS / CloudWatch / 通知(SNS) / イベント(EventBridge)

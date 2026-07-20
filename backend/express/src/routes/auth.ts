@@ -1,7 +1,7 @@
-// 認証エンドポイント (Cognito)。サインアップ / ログイン / 自分の情報。
+// 認証エンドポイント (ローカル自前認証)。サインアップ / ログイン / 自分の情報。
 import { Router } from "express";
-import * as cognito from "../services/cognito.js";
-import { createUser } from "../services/users.js";
+import { createUser, getUser } from "../services/users.js";
+import { hashPassword, verifyPassword, issueToken } from "../services/auth.js";
 import { requireAuth } from "../middleware/auth.js";
 
 export const authRouter = Router();
@@ -13,8 +13,11 @@ authRouter.post("/signup", async (req, res) => {
     return res.status(400).json({ error: "username, password, email are required" });
   }
   try {
-    await cognito.signUp(username, password, email);
-    const user = await createUser(username, email);
+    const existing = await getUser(username);
+    if (existing) {
+      return res.status(409).json({ error: "username already exists" });
+    }
+    const user = await createUser(username, hashPassword(password), email);
     res.status(201).json({ username: user.username, role: user.role, email: user.email });
   } catch (err) {
     console.error("[auth] signup error:", err);
@@ -29,8 +32,11 @@ authRouter.post("/login", async (req, res) => {
     return res.status(400).json({ error: "username and password are required" });
   }
   try {
-    const tokens = await cognito.login(username, password);
-    res.json(tokens);
+    const user = await getUser(username);
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      return res.status(401).json({ error: "invalid credentials" });
+    }
+    res.json(issueToken(user.username, user.email));
   } catch (err) {
     console.error("[auth] login error:", err);
     res.status(401).json({ error: "invalid credentials" });

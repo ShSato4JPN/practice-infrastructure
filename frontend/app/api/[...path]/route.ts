@@ -37,7 +37,9 @@ async function proxy(req: Request, path: string[]): Promise<Response> {
     const body = await res.text();
     return new Response(body, {
       status: res.status,
-      headers: { "Content-Type": res.headers.get("content-type") ?? "application/json" },
+      headers: {
+        "Content-Type": res.headers.get("content-type") ?? "application/json",
+      },
     });
   } catch {
     return Response.json(

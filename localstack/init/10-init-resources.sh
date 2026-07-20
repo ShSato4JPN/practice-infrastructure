@@ -87,23 +87,11 @@ awslocal secretsmanager create-secret --name practice/app/api-key \
 echo "[init] CloudWatch Logs group"
 awslocal logs create-log-group --log-group-name /practice/app --region "$REGION" || true
 
-# --- Cognito (User Pool + Client) ------------------------------------------
-echo "[init] Cognito user pool + client"
-POOL_ID=$(awslocal cognito-idp create-user-pool \
-  --pool-name practice-pool \
-  --policies '{"PasswordPolicy":{"MinimumLength":8,"RequireUppercase":false,"RequireLowercase":false,"RequireNumbers":false,"RequireSymbols":false}}' \
-  --region "$REGION" --query 'UserPool.Id' --output text 2>/dev/null)
-if [ -z "${POOL_ID:-}" ] || [ "$POOL_ID" = "None" ]; then
-  POOL_ID=$(awslocal cognito-idp list-user-pools --max-results 60 --region "$REGION" \
-    --query "UserPools[?Name=='practice-pool'].Id | [0]" --output text)
-fi
-echo "[init]   pool id = $POOL_ID"
-awslocal cognito-idp create-user-pool-client \
-  --user-pool-id "$POOL_ID" \
-  --client-name practice-client \
-  --no-generate-secret \
-  --explicit-auth-flows ALLOW_USER_PASSWORD_AUTH ALLOW_REFRESH_TOKEN_AUTH \
-  --region "$REGION" >/dev/null 2>&1 || true
+# --- 認証について -----------------------------------------------------------
+# 認証は Cognito ではなくアプリ側のローカル自前認証 (backend/express の
+# services/auth.ts) で行う。Cognito は LocalStack Pro 機能で Community 版では
+# 使えないため。ユーザーは DynamoDB の practice-users テーブルに保存される。
+echo "[init] auth: local (Cognito 不使用 / DynamoDB practice-users を利用)"
 
 # --- Lambda (hot-reload で ./lambda/hello を実行) --------------------------
 echo "[init] Lambda function"
