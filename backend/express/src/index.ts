@@ -35,7 +35,12 @@ app.use("/api", serverlessRouter); // Lambda / API Gateway
 app.use((_req, res) => res.status(404).json({ error: "not found" }));
 
 async function main() {
-  await connectRedis();
+  // Redis は「あれば使う」。未起動でも API 自体は落とさずに起動させる。
+  // (health ルートは Redis 断でも disconnected を返す作りになっている)
+  connectRedis().catch((err) => {
+    console.warn("[backend] redis に接続できません (継続します):", err?.message ?? err);
+  });
+
   app.listen(config.port, () => {
     console.log(`[backend] express listening on :${config.port}`);
   });
