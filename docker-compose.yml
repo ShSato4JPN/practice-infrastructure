@@ -65,6 +65,8 @@ services:
     build:
       # ここを ./backend/go や ./backend/php に変えると実装を差し替えられる
       context: ./backend/express
+      # マルチステージの dev ステージ (tsx watch) を選ぶ。未指定だと本番 runner になる。
+      target: dev
     command: ["npm", "run", "dev"]
     ports:
       - "3000:3000"
@@ -83,6 +85,8 @@ services:
   worker:
     build:
       context: ./backend/express
+      # worker も dev ステージ (tsx watch) を使う
+      target: dev
     command: ["npm", "run", "worker"]
     environment: *app-env
     volumes:
