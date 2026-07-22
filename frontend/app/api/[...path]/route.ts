@@ -16,6 +16,9 @@ async function proxy(req: Request, path: string[]): Promise<Response> {
   const search = new URL(req.url).search;
   const target = `${BACKEND_URL}/api/${path.join("/")}${search}`;
 
+  console.log("URL");
+  console.log(BACKEND_URL);
+
   // GET/HEAD 以外はボディを転送する。
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
 
@@ -52,6 +55,7 @@ async function proxy(req: Request, path: string[]): Promise<Response> {
 type Context = { params: Promise<{ path: string[] }> };
 
 export async function GET(req: Request, ctx: Context) {
+  console.log(req);
   return proxy(req, (await ctx.params).path);
 }
 export async function POST(req: Request, ctx: Context) {

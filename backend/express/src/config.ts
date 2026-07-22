@@ -14,13 +14,19 @@ export const config = {
   authSecret: env("AUTH_SECRET", "dev-secret-change-me"),
 
   aws: {
-    // LocalStack のエンドポイント。本物の AWS を使う場合は undefined にする。
-    endpoint: env("AWS_ENDPOINT", "http://localhost:4566"),
+    // AWS_ENDPOINT が設定されていれば使う(ローカルの LocalStack)。
+    // 未設定なら undefined = SDK が本物の AWS エンドポイントを使う(本番)。
+    endpoint: process.env.AWS_ENDPOINT || undefined,
     region: env("AWS_REGION", "us-east-1"),
-    credentials: {
-      accessKeyId: env("AWS_ACCESS_KEY_ID", "test"),
-      secretAccessKey: env("AWS_SECRET_ACCESS_KEY", "test"),
-    },
+    // 明示的なキーがあれば使う(LocalStack の test/test)。
+    // 無ければ undefined = 既定のプロバイダチェーン(ECS タスクロール等)を使う。
+    credentials:
+      process.env.AWS_ACCESS_KEY_ID && process.env.AWS_SECRET_ACCESS_KEY
+        ? {
+            accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+            secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+          }
+        : undefined,
 
     // ストレージ / DB
     s3Bucket: env("S3_BUCKET", "practice-bucket"),

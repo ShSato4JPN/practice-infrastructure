@@ -11,11 +11,13 @@
 // 使い終わったら `cdk destroy` で丸ごと消せる = 触らない間はほぼ $0。
 // =============================================================================
 import * as cdk from "aws-cdk-lib";
-import { Construct } from "constructs";
-import * as ec2 from "aws-cdk-lib/aws-ec2";
-import * as ecs from "aws-cdk-lib/aws-ecs";
 import * as autoscaling from "aws-cdk-lib/aws-autoscaling";
+import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as ec2 from "aws-cdk-lib/aws-ec2";
+import { Platform } from "aws-cdk-lib/aws-ecr-assets";
+import * as ecs from "aws-cdk-lib/aws-ecs";
 import * as elbv2 from "aws-cdk-lib/aws-elasticloadbalancingv2";
+import { Construct } from "constructs";
 import * as path from "path";
 
 export interface BackendStackProps extends cdk.StackProps {
@@ -41,6 +43,14 @@ export class BackendStack extends cdk.Stack {
     // --- 2. ECS クラスタ (司令塔) ---------------------------------------------
     const cluster = new ecs.Cluster(this, "Cluster", { vpc });
 
+    // --- 2b. DynamoDB usersテーブル (signup/login が読み書きする) ------------
+    // パーティションキーは username (services/users.ts の Key と一致させる)。
+    const usersTable = new dynamodb.Table(this, "UsersTable", {
+      partitionKey: { name: "username", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST, // オンデマンド (使った分だけ・無料枠内)
+      removalPolicy: cdk.RemovalPolicy.DESTROY, // cdk destroy で削除 (学習用。データは消える)
+    });
+
     // --- 3. EC2 キャパシティ (コンテナを載せる土台) --------------------------
     // Auto Scaling Group で t3.micro を1台。パブリックサブネットに公開IP付きで置く
     // ことで、NATなしでも IGW 経由で ECR/ECS に到達できる。
@@ -55,9 +65,17 @@ export class BackendStack extends cdk.Stack {
     });
 
     // ASG を ECS のキャパシティプロバイダとしてクラスタに接続
-    const capacityProvider = new ecs.AsgCapacityProvider(this, "CapacityProvider", {
-      autoScalingGroup: asg,
-    });
+    const capacityProvider = new ecs.AsgCapacityProvider(
+      this,
+      "CapacityProvider",
+      {
+        autoScalingGroup: asg,
+        // デフォルトの「マネージド終了保護」を無効化。
+        // 有効だとEC2にscale-in保護がかかり、cdk destroy 時に ASG が
+        // インスタンスを終了できず削除が固まる (今回ハマった原因)。
+        enableManagedTerminationProtection: false,
+      },
+    );
     cluster.addAsgCapacityProvider(capacityProvider);
 
     // --- 4. タスク定義 (どう動かすか = ECS固有の設定) ------------------------
@@ -67,17 +85,29 @@ export class BackendStack extends cdk.Stack {
       // Dockerfile を build → ECR push → ここで参照、までを cdk deploy が自動化。
       // target 未指定なので Dockerfile 末尾の runner (本番) ステージが使われる。
       image: ecs.ContainerImage.fromAsset(
-        path.join(__dirname, "../../backend/express")
+        path.join(__dirname, "../../backend/express"),
+        // ビルド環境が Apple Silicon(ARM) でも、t3.micro(x86) 向けにビルドする。
+        // これが無いと ARM イメージが x86 EC2 で "exec format error" になる。
+        { platform: Platform.LINUX_AMD64 },
       ),
-      memoryLimitMiB: 256, // t3.micro(1GB) に収まるサイズ
+      // AWS SDK 群 + redis + express を読み込むため 256 だと OOM しやすい。
+      // t3.micro(約950MB) に収まる範囲で 512 を確保する。
+      memoryLimitMiB: 512,
       environment: {
         PORT: "3000", // アプリの listen ポート (config.port が読む)
+        // AWS_ENDPOINT は"あえて設定しない" → SDK が本物のAWSを使う (LocalStackを見ない)
+        AWS_REGION: this.region, // テーブルと同じリージョンを明示 (既定 us-east-1 を上書き)
+        USERS_TABLE: usersTable.tableName, // 実際に作られたテーブル名を渡す
       },
       logging: ecs.LogDrivers.awsLogs({ streamPrefix: "backend" }), // stdout を CloudWatch へ
     });
 
     // コンテナの3000を公開。hostPort未指定 = ECSが動的ポートを割当 (ALBが動的ポートに転送)
     container.addPortMappings({ containerPort: 3000 });
+
+    // タスクロールに usersテーブルの読み書きを許可 (これが無いと AccessDenied)。
+    // タスクロール = コンテナ内のアプリが AWS を呼ぶ時の権限 (静的キー不要)。
+    usersTable.grantReadWriteData(taskDefinition.taskRole);
 
     // --- 5. ECS サービス (何個・どう維持するか) -----------------------------
     const service = new ecs.Ec2Service(this, "Service", {
@@ -90,6 +120,8 @@ export class BackendStack extends cdk.Stack {
       maxHealthyPercent: 100,
       // タスク起動に失敗したら素早く失敗させ、自動で元に戻す (3時間ハング回避)
       circuitBreaker: { rollback: true },
+      // 起動直後はヘルスチェック失敗を許容する猶予 (アプリ起動待ち)
+      healthCheckGracePeriod: cdk.Duration.seconds(120),
     });
 
     // --- 6. ALB (受付・固定URL) ----------------------------------------------
@@ -103,18 +135,31 @@ export class BackendStack extends cdk.Stack {
     const listener = alb.addListener("Listener", { port: 80, open: false });
     listener.connections.allowDefaultPortFrom(
       ec2.Peer.ipv4(props.allowedIp),
-      "allow my IP only"
+      "allow my IP only",
     );
 
-    // ターゲット = ECSサービス。ALB→EC2の動的ポートへの許可は CDK が自動配線。
+    // ターゲット = ECSサービス。
     listener.addTargets("Backend", {
       port: 80,
       targets: [service],
+      // 登録解除の待ち時間を短縮 (デフォルト300秒)。destroy/入れ替えが速くなる。
+      deregistrationDelay: cdk.Duration.seconds(30),
       healthCheck: {
         path: "/api/health", // Redis断でも 200 を返す作りになっている
         healthyHttpCodes: "200",
       },
     });
+
+    // ★重要: ALB → EC2 の動的ポート範囲(32768-65535)を明示的に許可する。
+    // ブリッジネットワークの動的ポートマッピングでは、ECS が hostPort を
+    // この範囲から自動割当する。ASG+キャパシティプロバイダ構成では addTargets
+    // が SG を自動配線しないことがあり、これが無いと ALB のヘルスチェックが
+    // コンテナに届かず "failed ELB health checks" で起動に失敗する。
+    asg.connections.allowFrom(
+      alb,
+      ec2.Port.tcpRange(32768, 65535),
+      "ALB to ECS dynamic host ports",
+    );
 
     // --- 7. 出力 (deploy 後にURLを表示) --------------------------------------
     new cdk.CfnOutput(this, "AlbUrl", {
