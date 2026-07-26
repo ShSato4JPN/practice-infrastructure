@@ -1,0 +1,333 @@
+digraph "Diagram" {
+  splines = "ortho";
+  pad = 1;
+  nodesep = 0.6;
+  ranksep = 0.75;
+  fontname = "Sans-Serif";
+  fontsize = 15;
+  dpi = 200;
+  rankdir = "BT";
+  compound = true;
+  fontcolor = "#222222";
+  edge [
+    color = "#D5871488";
+    penwidth = 2;
+    arrowhead = "dot";
+    arrowtail = "dot";
+  ];
+  node [
+    shape = "box";
+    style = "rounded";
+    fixedsize = true;
+    width = 1.7;
+    height = 1.7;
+    labelloc = "c";
+    imagescale = true;
+    fontname = "Sans-Serif";
+    fontsize = 8;
+    margin = 8;
+  ];
+  subgraph "PracticeBackendStack" {
+    subgraph "cluster-SubGraph.PracticeBackendStack" {
+      graph [
+        label = "PracticeBackendStack";
+        labelloc = "b";
+        labeljust = "l";
+        margin = 10;
+        fontsize = 16;
+        penwidth = 2;
+        pencolor = "#888888";
+        style = "filled,rounded";
+        fillcolor = "#e4e4e4";
+      ];
+      "PracticeBackendStack/Vpc" [
+        label = " Vpc";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Networking-Content/64/Arch_Amazon-Virtual-Private-Cloud_64@5x.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.266;
+      ];
+      "PracticeBackendStack/Cluster" [
+        label = " Cluster";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Compute/64/Arch_Amazon-Elastic-Container-Service_64@5x.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.266;
+      ];
+      "PracticeBackendStack/UsersTable" [
+        label = " UsersTable";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Database/64/Arch_Amazon-DynamoDB_64@5x.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 1.2;
+        height = 1.466;
+      ];
+      "PracticeBackendStack/RedisSg" [
+        label = " RedisSg";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/security_group.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.266;
+      ];
+      "PracticeBackendStack/RedisSubnetGroup" [
+        label = " ELASTICACHE\nSUBNETGROUP\nRedisSubnetGroup";
+        fontsize = 12;
+      ];
+      "PracticeBackendStack/Redis" [
+        label = " ELASTICACHE\nREPLICATIONGROUP\nRedis";
+        fontsize = 12;
+      ];
+      "PracticeBackendStack/TaskDef" [
+        label = " TaskDef";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Resource/Res_Containers/Res_48_Dark/Res_Amazon-Elastic-Container-Service_Task_48_Dark_gen.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.266;
+      ];
+      "PracticeBackendStack/Alb" [
+        label = " Alb";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Networking-Content/64/Arch_Elastic-Load-Balancing_64@5x.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.266;
+      ];
+      "PracticeBackendStack/CapacityProvider/CapacityProvider" [
+        label = " ECS CapacityProvider\nCapacityProvider";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Resource/Res_Containers/Res_48_Dark/Res_Amazon-Elastic-Container-Service_Container-1_48_Dark_gen.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.4819999999999998;
+      ];
+      "PracticeBackendStack/Service/Service" [
+        label = " ECS Service Service";
+        fontsize = 12;
+        image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Resource/Res_Containers/Res_48_Dark/Res_Amazon-Elastic-Container-Service_Service_48_Dark_gen.png";
+        imagescale = "true";
+        imagepos = "tc";
+        penwidth = 0;
+        shape = "node";
+        fixedsize = "true";
+        labelloc = "b";
+        width = 2;
+        height = 2.266;
+      ];
+      subgraph "cluster-SubGraph.Asg" {
+        graph [
+          label = "Asg";
+          labelloc = "b";
+          labeljust = "l";
+          margin = 10;
+          fontsize = 16;
+          penwidth = 2;
+          pencolor = "#888888";
+          style = "filled,rounded";
+          fillcolor = "#d6d6d6";
+        ];
+        "PracticeBackendStack/Asg/InstanceSecurityGroup" [
+          label = "\nInstanceSecurityGroup";
+          fontsize = 12;
+          image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/security_group.png";
+          imagescale = "true";
+          imagepos = "tc";
+          penwidth = 0;
+          shape = "node";
+          fixedsize = "true";
+          labelloc = "b";
+          width = 2;
+          height = 2.4819999999999998;
+        ];
+        "PracticeBackendStack/Asg/InstanceRole" [
+          label = " InstanceRole";
+          fontsize = 12;
+          image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Security-Identity-Compliance/64/Arch_AWS-Identity-and-Access-Management_64@5x.png";
+          imagescale = "true";
+          imagepos = "tc";
+          penwidth = 0;
+          shape = "node";
+          fixedsize = "true";
+          labelloc = "b";
+          width = 1.2;
+          height = 1.466;
+        ];
+        "PracticeBackendStack/Asg/InstanceProfile" [
+          label = " IAM InstanceProfile\nInstanceProfile";
+          fontsize = 12;
+          image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Resource/Res_Security-Identity-and-Compliance/Res_48_Dark/Res_AWS-Identity-Access-Management_Permissions_48_Dark_gen.png";
+          imagescale = "true";
+          imagepos = "tc";
+          penwidth = 0;
+          shape = "node";
+          fixedsize = "true";
+          labelloc = "b";
+          width = 2;
+          height = 2.4819999999999998;
+        ];
+        "PracticeBackendStack/Asg/LaunchTemplate" [
+          label = " LaunchTemplate";
+          fontsize = 12;
+        ];
+        "PracticeBackendStack/Asg/ASG" [
+          label = " AutoScaling\nAutoScalingGroup ASG";
+          fontsize = 12;
+          image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Compute/64/Arch_Amazon-EC2-Auto-Scaling_64@5x.png";
+          imagescale = "true";
+          imagepos = "tc";
+          penwidth = 0;
+          shape = "node";
+          fixedsize = "true";
+          labelloc = "b";
+          width = 2;
+          height = 2.4819999999999998;
+        ];
+        "PracticeBackendStack/Asg/LifecycleHookDrainHook" [
+          label = "\nLifecycleHookDrainHoo";
+          fontsize = 12;
+          image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Compute/64/Arch_Amazon-EC2-Auto-Scaling_64@5x.png";
+          imagescale = "true";
+          imagepos = "tc";
+          penwidth = 0;
+          shape = "node";
+          fixedsize = "true";
+          labelloc = "b";
+          width = 1.2;
+          height = 1.682;
+        ];
+        "PracticeBackendStack/Asg/DrainECSHook/Function" [
+          label = " Function";
+          fontsize = 12;
+          image = "/Users/shsato4/.asdf/installs/nodejs/24.1.0/lib/node_modules/cdk-dia/icons/aws/Service/Arch_Compute/64/Arch_AWS-Lambda_64@5x.png";
+          imagescale = "true";
+          imagepos = "tc";
+          penwidth = 0;
+          shape = "node";
+          fixedsize = "true";
+          labelloc = "b";
+          width = 2;
+          height = 2.266;
+        ];
+      }
+    }
+  }
+  "PracticeBackendStack/Cluster" -> "PracticeBackendStack/CapacityProvider/CapacityProvider" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/InstanceSecurityGroup" -> "PracticeBackendStack/Vpc" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/InstanceSecurityGroup" -> "PracticeBackendStack/Alb" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/InstanceRole" -> "PracticeBackendStack/Cluster" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/InstanceProfile" -> "PracticeBackendStack/Asg/InstanceRole" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/LaunchTemplate" -> "PracticeBackendStack/Asg/InstanceProfile" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/LaunchTemplate" -> "PracticeBackendStack/Cluster" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/LaunchTemplate" -> "PracticeBackendStack/Asg/InstanceSecurityGroup" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/ASG" -> "PracticeBackendStack/Vpc" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/ASG" -> "PracticeBackendStack/Asg/LaunchTemplate" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/LifecycleHookDrainHook" -> "PracticeBackendStack/Asg/ASG" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/DrainECSHook/Function" -> "PracticeBackendStack/Asg/ASG" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/DrainECSHook/Function" -> "PracticeBackendStack/Cluster" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Asg/DrainECSHook/Function" -> "PracticeBackendStack/Asg/LifecycleHookDrainHook" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/RedisSg" -> "PracticeBackendStack/Vpc" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/RedisSg" -> "PracticeBackendStack/Asg/InstanceSecurityGroup" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/RedisSubnetGroup" -> "PracticeBackendStack/Vpc" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Redis" -> "PracticeBackendStack/RedisSubnetGroup" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Redis" -> "PracticeBackendStack/RedisSg" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/TaskDef" -> "PracticeBackendStack/UsersTable" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/TaskDef" -> "PracticeBackendStack/Redis" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Alb" -> "PracticeBackendStack/Vpc" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Alb" -> "PracticeBackendStack/Asg/InstanceSecurityGroup" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/CapacityProvider/CapacityProvider" -> "PracticeBackendStack/Asg/ASG" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Service/Service" -> "PracticeBackendStack/Cluster" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Service/Service" -> "PracticeBackendStack/TaskDef" [
+    dir = "both";
+  ];
+  "PracticeBackendStack/Service/Service" -> "PracticeBackendStack/Alb" [
+    dir = "both";
+  ];
+}

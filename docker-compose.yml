@@ -48,7 +48,8 @@ services:
       - "5173:5173"
     environment:
       # Next.js の Route Handler (/api/*) が転送する先。サービス名 backend を参照。
-      BACKEND_URL: "http://backend:3000"
+      # BACKEND_URL: "http://backend:3000"
+      BACKEND_URL: "http://practi-Alb16-ugBQ3A64akrX-2076993685.ap-northeast-1.elb.amazonaws.com"
       # Docker ボリューム上のファイル変更をポーリングで検知 (ホットリロード用)
       WATCHPACK_POLLING: "true"
     volumes:

@@ -14,6 +14,13 @@ import { configRouter } from "./routes/config.js";
 import { opsRouter } from "./routes/ops.js";
 import { serverlessRouter } from "./routes/serverless.js";
 
+// 安全網: 1リクエストの未処理エラーでサーバー全体を落とさない。
+// Express4 は async ハンドラの reject を自動捕捉しないため、権限不足(AccessDenied)
+// などが未処理 rejection となり、Node20 だとプロセスが exit してしまう。
+process.on("unhandledRejection", (reason) => {
+  console.error("[backend] unhandledRejection (継続):", reason);
+});
+
 const app = express();
 app.use(cors());
 app.use(express.json());

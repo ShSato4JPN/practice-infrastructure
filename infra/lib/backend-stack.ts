@@ -16,6 +16,7 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as ec2 from "aws-cdk-lib/aws-ec2";
 import { Platform } from "aws-cdk-lib/aws-ecr-assets";
 import * as ecs from "aws-cdk-lib/aws-ecs";
+import * as elasticache from "aws-cdk-lib/aws-elasticache";
 import * as elbv2 from "aws-cdk-lib/aws-elasticloadbalancingv2";
 import { Construct } from "constructs";
 import * as path from "path";
@@ -78,6 +79,47 @@ export class BackendStack extends cdk.Stack {
     );
     cluster.addAsgCapacityProvider(capacityProvider);
 
+    // --- 3c. ElastiCache (マネージド Redis) ----------------------------------
+    // backend が共有キャッシュとして使う。DynamoDBと同じく「作成→SG許可→接続先を環境変数」。
+
+    // Redis 用のセキュリティグループ。backend の EC2 からの 6379 だけ許可。
+    const redisSg = new ec2.SecurityGroup(this, "RedisSg", {
+      vpc,
+      description: "ElastiCache Redis SG",
+    });
+    redisSg.connections.allowFrom(
+      asg,
+      ec2.Port.tcp(6379),
+      "backend EC2 to redis",
+    );
+
+    // どのサブネットに置くか (今回はパブリックサブネット。公開IPは付かずVPC内限定)。
+    const redisSubnetGroup = new elasticache.CfnSubnetGroup(
+      this,
+      "RedisSubnetGroup",
+      {
+        description: "Redis subnet group",
+        subnetIds: vpc.publicSubnets.map((s) => s.subnetId),
+      },
+    );
+
+    // Redis 本体 (1ノード / 最小サイズ)。
+    // ※ CfnCacheCluster の RedisEndpoint.Address は空文字を返す既知の癖があるため、
+    //   エンドポイントが確実に解決される CfnReplicationGroup を使う。
+    const redis = new elasticache.CfnReplicationGroup(this, "Redis", {
+      replicationGroupDescription: "backend shared redis",
+      engine: "redis",
+      cacheNodeType: "cache.t4g.micro", // 最小・Graviton (安い)
+      numCacheClusters: 1, // 単一ノード (プライマリのみ)
+      automaticFailoverEnabled: false, // 単一ノードなのでフェイルオーバー無し
+      securityGroupIds: [redisSg.securityGroupId],
+      cacheSubnetGroupName: redisSubnetGroup.ref,
+    });
+    redis.addDependency(redisSubnetGroup);
+
+    // PrimaryEndPoint は確実に解決される (CacheCluster の RedisEndpoint と違い空にならない)。
+    const redisUrl = `redis://${redis.attrPrimaryEndPointAddress}:${redis.attrPrimaryEndPointPort}`;
+
     // --- 4. タスク定義 (どう動かすか = ECS固有の設定) ------------------------
     const taskDefinition = new ecs.Ec2TaskDefinition(this, "TaskDef");
 
@@ -98,6 +140,7 @@ export class BackendStack extends cdk.Stack {
         // AWS_ENDPOINT は"あえて設定しない" → SDK が本物のAWSを使う (LocalStackを見ない)
         AWS_REGION: this.region, // テーブルと同じリージョンを明示 (既定 us-east-1 を上書き)
         USERS_TABLE: usersTable.tableName, // 実際に作られたテーブル名を渡す
+        REDIS_URL: redisUrl, // ElastiCache の接続先 (未指定なら localhost だった)
       },
       logging: ecs.LogDrivers.awsLogs({ streamPrefix: "backend" }), // stdout を CloudWatch へ
     });
