@@ -11,6 +11,11 @@
 
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:3000";
 
+// AWS 上では ALB が「合言葉ヘッダを持つリクエストだけ」を通す設定になっている。
+// (Lambda の送信元IPは動的で許可リストに載せられないため、IPの代わりの本人確認)
+// ローカル (compose) では未設定 = ヘッダを付けない。backend 側は素通しなので問題ない。
+const BACKEND_SECRET = process.env.BACKEND_SECRET ?? "";
+
 // Express へリクエストをそのまま中継する共通処理。
 async function proxy(req: Request, path: string[]): Promise<Response> {
   const search = new URL(req.url).search;
@@ -28,6 +33,9 @@ async function proxy(req: Request, path: string[]): Promise<Response> {
   };
   const authz = req.headers.get("authorization");
   if (authz) headers["Authorization"] = authz;
+
+  // ALB の通過に必要な合言葉 (ブラウザには渡らず、サーバ側でだけ付与される)
+  if (BACKEND_SECRET) headers["X-Backend-Secret"] = BACKEND_SECRET;
 
   const init: RequestInit = {
     method: req.method,

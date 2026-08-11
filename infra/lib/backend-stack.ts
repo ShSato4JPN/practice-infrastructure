@@ -21,9 +21,20 @@ import * as elbv2 from "aws-cdk-lib/aws-elasticloadbalancingv2";
 import { Construct } from "constructs";
 import * as path from "path";
 
+/**
+ * ALB が「通してよいリクエスト」を見分けるための合言葉ヘッダ名。
+ * frontend の BFF (app/api/[...path]/route.ts) が同じ名前で送る。
+ */
+export const BACKEND_SECRET_HEADER = "X-Backend-Secret";
+
 export interface BackendStackProps extends cdk.StackProps {
   /** ALB へのアクセスを許可するIP (例 "203.0.113.4/32") */
   allowedIp: string;
+  /**
+   * 合言葉。このヘッダ値を持つリクエストは送信元IPを問わず通す。
+   * 空文字なら該当ルールを作らない = IP以外は全部 403。
+   */
+  backendSecret: string;
 }
 
 export class BackendStack extends cdk.Stack {
@@ -174,16 +185,33 @@ export class BackendStack extends cdk.Stack {
       vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
     });
 
-    // リスナー: 80番で受ける。open:false で「全開放しない」→ 自分のIPだけ後で許可。
-    const listener = alb.addListener("Listener", { port: 80, open: false });
-    listener.connections.allowDefaultPortFrom(
-      ec2.Peer.ipv4(props.allowedIp),
-      "allow my IP only",
-    );
+    // リスナー: 80番で受ける。
+    //
+    // ★以前は SG (L4) で「自分のIPだけ」に絞っていたが、frontend の Lambda から
+    //   叩けるようにするため方針を変えた。Lambda の送信元IPは AWS の共有レンジで
+    //   動的に変わるため、IPでは許可しようがない (VPC に入れても internet-facing
+    //   ALB へは NAT が必要になり、月$35 かかって割に合わない)。
+    //
+    //   代わりに SG は 0.0.0.0/0 で開け、L7 のリスナールールで絞る:
+    //     既定           → 403 (誰も通さない)
+    //     自分のIP       → 通す (今まで通り素で curl できる)
+    //     合言葉ヘッダ有 → 通す (frontend の Lambda 用)
+    const listener = alb.addListener("Listener", {
+      port: 80,
+      open: true, // SG は全開放。実際の制御は下のルールで行う
+      // どのルールにも当たらなければ 403。ここが「デフォルト拒否」の要。
+      defaultAction: elbv2.ListenerAction.fixedResponse(403, {
+        contentType: "application/json",
+        messageBody: JSON.stringify({ error: "forbidden" }),
+      }),
+    });
 
     // ターゲット = ECSサービス。
-    listener.addTargets("Backend", {
+    // ルールから参照するため、addTargets ではなく明示的に作る。
+    const targetGroup = new elbv2.ApplicationTargetGroup(this, "Backend", {
+      vpc,
       port: 80,
+      protocol: elbv2.ApplicationProtocol.HTTP,
       targets: [service],
       // 登録解除の待ち時間を短縮 (デフォルト300秒)。destroy/入れ替えが速くなる。
       deregistrationDelay: cdk.Duration.seconds(30),
@@ -192,6 +220,28 @@ export class BackendStack extends cdk.Stack {
         healthyHttpCodes: "200",
       },
     });
+
+    // 許可ルール1: 自分のIPからは今まで通り素通し (ヘッダ不要で curl できる)。
+    // ヘルスチェックはリスナールールを通らない (ALB→ターゲット直接) ので影響なし。
+    listener.addAction("AllowMyIp", {
+      priority: 10,
+      conditions: [elbv2.ListenerCondition.sourceIps([props.allowedIp])],
+      action: elbv2.ListenerAction.forward([targetGroup]),
+    });
+
+    // 許可ルール2: 合言葉ヘッダを持つリクエストだけ通す (frontend の Lambda 用)。
+    // 未指定 (空) の場合はルール自体を作らない → デフォルトの 403 に落ちる。
+    if (props.backendSecret) {
+      listener.addAction("AllowSecretHeader", {
+        priority: 20,
+        conditions: [
+          elbv2.ListenerCondition.httpHeader(BACKEND_SECRET_HEADER, [
+            props.backendSecret,
+          ]),
+        ],
+        action: elbv2.ListenerAction.forward([targetGroup]),
+      });
+    }
 
     // ★重要: ALB → EC2 の動的ポート範囲(32768-65535)を明示的に許可する。
     // ブリッジネットワークの動的ポートマッピングでは、ECS が hostPort を

@@ -1,0 +1,49 @@
+# =============================================================================
+# Next.js を AWS Lambda で動かすためのコンテナイメージ
+#
+# 仕組み: AWS Lambda Web Adapter (LWA)
+#   Lambda は本来「関数 (event/context)」しか受け取れないが、LWA を Lambda 拡張
+#   (/opt/extensions) として同梱すると、
+#       Lambda の invoke → LWA が HTTP リクエストに変換 → コンテナ内の Next.js サーバへ
+#   という中継をしてくれる。つまり Next.js 側は「普通の node server.js」のままでよい。
+#
+# ローカル開発用の Dockerfile (dev サーバ) とは別ファイルにして、
+# 用途を混ぜないようにしている。
+# =============================================================================
+
+# --- LWA 本体を取り出すためだけのステージ ------------------------------------
+FROM public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 AS adapter
+
+# --- ビルド ------------------------------------------------------------------
+FROM node:20-alpine AS builder
+WORKDIR /app
+
+# 依存を先に入れて Docker のレイヤキャッシュを効かせる
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY . .
+# next.config.ts の output: "standalone" により .next/standalone が生成される
+RUN npm run build
+
+# --- 実行 (Lambda が動かすイメージ) ------------------------------------------
+FROM node:20-alpine AS runner
+WORKDIR /app
+
+# ★これが本体。/opt/extensions に置くと Lambda が拡張として起動してくれる。
+COPY --from=adapter /lambda-adapter /opt/extensions/lambda-adapter
+
+ENV NODE_ENV=production
+# LWA の既定転送先ポートは 8080。Next のサーバもそこで listen させる。
+ENV PORT=8080
+# standalone の server.js は既定で localhost バインドなので 0.0.0.0 に広げる
+ENV HOSTNAME=0.0.0.0
+# コンテナ起動後、このパスが応答したら「準備完了」とみなす
+ENV AWS_LWA_READINESS_CHECK_PATH=/
+
+# standalone は必要な node_modules を同梱済み。静的ファイルは別途コピーが必要。
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
+
+EXPOSE 8080
+CMD ["node", "server.js"]

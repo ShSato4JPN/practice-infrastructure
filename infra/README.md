@@ -42,8 +42,9 @@ EC2 (t3.micro / パブリックサブネット / 公開IP)
 
 | ファイル | 役割 |
 |---|---|
-| `bin/app.ts` | エントリポイント。スタックを生成し `allowedIp` を渡す |
-| `lib/backend-stack.ts` | 構成本体。VPC〜ALB を定義 |
+| `bin/app.ts` | エントリポイント。スタックを生成し `allowedIp` / `backendUrl` を渡す |
+| `lib/backend-stack.ts` | backend 構成本体。VPC〜ALB を定義 |
+| `lib/frontend-stack.ts` | Next.js を Lambda で動かす別スタック ([下記](#frontend-stackts--nextjs-on-lambda)) |
 | `cdk.json` | CDK の起動設定 (`ts-node` でアプリを実行) |
 | `package.json` | 依存 (`aws-cdk-lib` 等) |
 | `tsconfig.json` | TypeScript 設定 (CommonJS / node16) |
@@ -179,24 +180,41 @@ const alb = new elbv2.ApplicationLoadBalancer(this, "Alb", {
   vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
 });
 
-const listener = alb.addListener("Listener", { port: 80, open: false });
-listener.connections.allowDefaultPortFrom(
-  ec2.Peer.ipv4(props.allowedIp),
-  "自分のIPだけ許可"
-);
-
-listener.addTargets("Backend", {
+// SG は全開放し、L7 のリスナールールで絞る (デフォルトは拒否)
+const listener = alb.addListener("Listener", {
   port: 80,
-  targets: [service],
+  open: true,
+  defaultAction: elbv2.ListenerAction.fixedResponse(403, { ... }),
+});
+
+const targetGroup = new elbv2.ApplicationTargetGroup(this, "Backend", {
+  vpc, port: 80, targets: [service],
   healthCheck: { path: "/api/health", healthyHttpCodes: "200" },
+});
+
+// 自分のIP → 素通し / 合言葉ヘッダ → 通す
+listener.addAction("AllowMyIp", {
+  priority: 10,
+  conditions: [elbv2.ListenerCondition.sourceIps([props.allowedIp])],
+  action: elbv2.ListenerAction.forward([targetGroup]),
+});
+listener.addAction("AllowSecretHeader", {
+  priority: 20,
+  conditions: [elbv2.ListenerCondition.httpHeader("X-Backend-Secret", [props.backendSecret])],
+  action: elbv2.ListenerAction.forward([targetGroup]),
 });
 ```
 
 - `internetFacing: true` … 外部公開の ALB。パブリックサブネットに配置。
-- `addListener({ port: 80, open: false })` … 80番で受ける。`open: false` で全開放せず、
-- `allowDefaultPortFrom(自分のIP)` … **自分のIPだけ**を許可 (SecurityGroup)。
-- `addTargets({ targets: [service] })` … 転送先を ECS サービスに。ALB→EC2 の動的ポートへの許可は **CDK が自動配線**。
-- `healthCheck: /api/health` … Redis 断でも 200 を返す作りなのでヘルスチェックを通過できる。
+- **アクセス制御は SG (L4) ではなくリスナールール (L7) で行う**。
+  frontend の Lambda は送信元IPが AWS の共有レンジで動的に変わるため、IP では許可できない。
+  VPC に入れても internet-facing ALB へ届かせるには NAT Gateway (月$35〜) が必要になり割に合わない。
+  → **SG は 0.0.0.0/0 で開け、代わりに「合言葉ヘッダ」で本人確認する**。
+- `defaultAction: fixedResponse(403)` … どのルールにも当たらなければ拒否 (デフォルト拒否)。
+- 優先度10: **自分のIP** からはヘッダ不要で素通し (今まで通り `curl` できる)。
+- 優先度20: **`X-Backend-Secret` が一致**すれば通す (frontend の Lambda 用)。合言葉未指定ならこのルールは作られない。
+- ALB→EC2 の動的ポートへの許可は別途明示 (下記「よくあるハマり」参照)。
+- `healthCheck: /api/health` … ヘルスチェックは ALB→ターゲット直接でリスナールールを通らないので影響を受けない。
 
 ### 7. 出力 — deploy 後にURLを表示
 
@@ -220,15 +238,24 @@ aws sso login --profile dev
 # 2. 初回だけ: CDK の土台 (S3/ECR/IAM) を用意
 cdk bootstrap --profile dev
 
-# 3. デプロイ (自分のグローバルIPを自動取得して許可)
-cdk deploy -c allowedIp=$(curl -s https://checkip.amazonaws.com)/32 --profile dev
+# 3. 合言葉を用意 (frontend から ALB を通すのに必要。ターミナルごとに1回)
+export BACKEND_SECRET=$(openssl rand -hex 32)
 
-# 4. 確認 (出力された HealthUrl に対して)
+# 4. デプロイ (自分のグローバルIPを自動取得して許可)
+cdk deploy PracticeBackendStack \
+  -c allowedIp=$(curl -s https://checkip.amazonaws.com)/32 \
+  -c backendSecret=$BACKEND_SECRET --profile dev
+
+# 5. 確認 (出力された HealthUrl に対して)
+#    自分のIPからは合言葉なしで通る (ALB のルールで素通し)
 curl http://xxxxx.ap-northeast-1.elb.amazonaws.com/api/health
 
-# 5. 終わったら必ず片付け (課金停止)
-cdk destroy --profile dev
+# 6. 終わったら必ず片付け (課金停止)
+cdk destroy PracticeBackendStack --profile dev
 ```
+
+> スタックが2つある (backend / frontend) ので、`cdk deploy` にはスタック名を必ず指定する。
+> 指定しないと「どれをデプロイするか」で CDK がエラーになる。
 
 > Docker Desktop を起動した状態で `cdk deploy` すること (イメージをビルドするため)。
 
@@ -244,6 +271,77 @@ cdk synth        # AWSに触らず、CloudFormationテンプレートを生成�
 - `cdk deploy` は内部で「synth → AWSへ適用」を行う。`synth` はその前半だけ。
 - `cat cdk.out/PracticeBackendStack.template.json` を見ると、約100行のコードが
   CloudFormation の数百行に展開されているのが分かる。
+
+---
+
+## frontend-stack.ts — Next.js on Lambda
+
+backend (ECS on EC2) とは**完全に独立したスタック**。資源を共有していないので、
+片方だけ deploy / destroy できる。
+
+### 仕組み: Lambda Web Adapter (LWA)
+
+Lambda は本来 HTTP サーバではなく「関数」しか動かせない。
+LWA を Lambda 拡張 (`/opt/extensions/lambda-adapter`) として同梱すると、
+
+```
+Function URL → Lambda invoke → LWA が HTTP に変換 → node server.js :8080 (Next.js)
+```
+
+という中継をしてくれる。**Next.js 側は「普通の standalone サーバ」のままでよい**のが利点で、
+OpenNext のようにビルド成果物を作り替える必要がない。
+
+| 要素 | 内容 |
+|---|---|
+| ビルド | `frontend/Dockerfile.lambda` (ローカル開発用 `Dockerfile` とは別) |
+| 出力形式 | `next.config.ts` の `output: "standalone"` |
+| アーキテクチャ | arm64 (Graviton / x86 より約2割安い) |
+| 公開方法 | Lambda Function URL (API Gateway 不要・追加コストなし) |
+| ストリーミング | `AWS_LWA_INVOKE_MODE=response_stream` + `InvokeMode.RESPONSE_STREAM` |
+
+`.next/static` は standalone に含まれないため、Dockerfile 側で別途コピーしている
+(これが無いと CSS/JS が 404 になる)。
+
+### デプロイ
+
+```bash
+# backend の ALB URL と、backend に渡したのと同じ合言葉を渡す
+cdk deploy PracticeFrontendStack \
+  -c backendUrl=http://xxxxx.ap-northeast-1.elb.amazonaws.com \
+  -c backendSecret=$BACKEND_SECRET --profile dev
+
+# 出力された FrontendUrl をブラウザで開く
+# 片付け (backend は残る)
+cdk destroy PracticeFrontendStack --profile dev
+```
+
+`backendUrl` は CDK の参照ではなく**文字列で手渡し**にしている。
+スタック間参照にすると backend 側を destroy できなくなるため、あえて疎結合にしている。
+
+### backend への通信 (合言葉ヘッダ)
+
+Lambda は VPC 外で動き、送信元IPは AWS の共有レンジで**毎回変わる**。
+そのため ALB 側の IP 許可リストには載せられない。代わりに:
+
+```
+Lambda (BFF) ──[ X-Backend-Secret: <合言葉> ]──▶ ALB (L7ルールで照合) ──▶ backend
+```
+
+- 合言葉は `-c backendSecret=` で**両スタックに同じ値**を渡す (ズレると全部 403)
+- Lambda では環境変数 `BACKEND_SECRET` として渡り、BFF がサーバ側で付与する
+  → **ブラウザには一切渡らない**
+- ローカル (compose) では未設定 = ヘッダを付けない。ALB を経由しないので不要
+
+> ⚠️ 合言葉は CloudFormation テンプレートと Lambda の環境変数に**平文で入る**。
+> 学習用途では十分だが、本番なら Secrets Manager + 実行時取得にする。
+
+### backend と比べた特徴
+
+| | backend (ECS on EC2) | frontend (Lambda) |
+|---|---|---|
+| 課金 | 起動中は常時課金 | **リクエスト時だけ** |
+| 起動遅延 | なし (常駐) | コールドスタート数百ms〜数秒 |
+| destroy 忘れ | 月 $28 のリスク | ほぼ $0 |
 
 ---
 
